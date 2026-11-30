@@ -16,56 +16,56 @@ The objective of this use case is to demonstrate how organizations can leverage 
 
 ### 1. Establish a Unified Data Foundation in Microsoft Fabric
 
-    - Create a governed Fabric workspace with Lakehouse, Warehouse, and
-    semantic models.
+- Create a governed Fabric workspace with Lakehouse, Warehouse, and
+semantic models.
 
-    - Load and validate enterprise datasets for analysis.
+- Load and validate enterprise datasets for analysis.
 
 
 ### 2. Build and Configure a Fabric Data Agent
 
-    - Create a **Fabric Data Agent** capable of querying datasets using
-  natural language.
+- Create a **Fabric Data Agent** capable of querying datasets using
+natural language.
 
-    - Connect Ontology resources and define agent instructions to support
-  enterprise-specific queries.
+- Connect Ontology resources and define agent instructions to support
+enterprise-specific queries.
 
 
 ### 3. Deploy Azure and Foundry Components
 
-    - Provision Azure resources including Foundry project, AI services,
-  search, storage, and app services.
+- Provision Azure resources including Foundry project, AI services,
+search, storage, and app services.
 
-    - Deploy supporting components through Azure Developer CLI (azd).
+- Deploy supporting components through Azure Developer CLI (azd).
 
 
 ### 4. Connect the Fabric Data Agent to Microsoft Foundry
 
-    - Create or configure an AI agent within Foundry.
-    - Link the agent to Microsoft Fabric using Workspace ID and AI Skills
-  ID.
+- Create or configure an AI agent within Foundry.
+- Link the agent to Microsoft Fabric using Workspace ID and AI Skills
+ID.
 
-    - Provide domain-specific instructions enabling the agent to interpret
-  and analyze Fabric data.
+- Provide domain-specific instructions enabling the agent to interpret
+and analyze Fabric data.
 
 
 ### 5. Enable Conversational Analytics and Automated Insights
 
-    - Test the agent in Foundry Playground with real business queries.
-    - Demonstrate natural language-to-data retrieval workflows using Fabric
-  Lakehouse datasets.
+- Test the agent in Foundry Playground with real business queries.
+- Demonstrate natural language-to-data retrieval workflows using Fabric
+Lakehouse datasets.
 
-    - Deliver insights such as inspection pass/fail rates, averages, trends,
-  and grouped summaries.
+- Deliver insights such as inspection pass/fail rates, averages, trends,
+and grouped summaries.
 
 
 ### 6. Showcase End-to-End Agentic Application Workflow
 
-    - Integrate Foundry agent, Fabric data source, and Azure infrastructure
-  into a functional web application.
+- Integrate Foundry agent, Fabric data source, and Azure infrastructure
+into a functional web application.
 
-    - Validate intelligent data interactions, automated reasoning, and
-  insight generation.
+- Validate intelligent data interactions, automated reasoning, and
+insight generation.
 
 
 ### Solution architecture
@@ -73,16 +73,17 @@ The objective of this use case is to demonstrate how organizations can leverage 
 ![Architecture Diagram](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice/Labguides/Usecase%2004/media/image1.png)
 
 The solution combines Microsoft Fabric and Microsoft Foundry to create an AI solution that can answer questions using both structured data and unstructured documents:
-    - **Microsoft Fabric** provides the data layer with Lakehouse,
-  Warehouse, and the Fabric IQ semantic layer for natural language to SQL translation
 
-    - **Microsoft Foundry** hosts the AI agents, including Foundry IQ for
-  document retrieval and the Orchestrator Agent that orchestrates both capabilities
+- **Microsoft Fabric** provides the data layer with Lakehouse,
+Warehouse, and the Fabric IQ semantic layer for natural language to SQL translation
 
-    - **Azure AI Services** powers the language models (GPT-4o-mini) and
-  embeddings
+- **Microsoft Foundry** hosts the AI agents, including Foundry IQ for
+document retrieval and the Orchestrator Agent that orchestrates both capabilities
 
-    - **Azure AI Search** stores document vectors for semantic retrieval
+- **Azure AI Services** powers the language models (GPT-4o-mini) and
+embeddings
+
+- **Azure AI Search** stores document vectors for semantic retrieval
 
 
 ### Prerequisites
