@@ -1,850 +1,1175 @@
-> ユースケース1 - セマンティクスからインサイトへ：Fabric IQ
-> Ontology(オントロジー)とFabric Data Agentsの活用
->
-> 紹介
->
-> 最新のデータプラットフォームでは、企業は多くの場合、多様なデータソースと分析モデル間で意味を統一する、**ビジネス中心のセマンティックレイヤー**を必要とします。Microsoft
-> Fabric IQ の*Ontology (プレビュー)* 能を使用すると、企業の概念
-> (*Store、Products、SaleEvent*)
-> とその**関係**を定義し、これらの定義をLakehouse、セマンティックモデル、イベントストリーム全体にわたる実際のデータにバインドすることで、このレイヤーを構築できます。
->
-> このシナリオでは、複数の場所でアイスクリームを販売する架空の会社、**Lakeshore
-> Retail**
-> を取り上げます。サンプルデータを使用して、チュートリアルでは環境の設定方法と、店舗、製品、販売イベントなどのビジネス概念を捉えるオントロジーの構築方法を説明します。また、ストリーミングデータ（Eventhouse
-> からの冷凍庫の温度など）をこれらの概念に接続することで、オントロジーがドメイン横断的な推論やクエリをサポートできるようにします。例えば、「*冷凍庫の温度が
-> -18 °C
-> を超えると、どの店舗のアイスクリームの売上が減少するか。*」といったクエリを実行できます。
->
-> 目的
+# ユースケース1 - セマンティクスからインサイトへ：Fabric IQ Ontology(オントロジー)とFabric Data Agentsの活用
 
-- Lakehouse、Eventhouse、Ontology（プレビュー版）などの必要なサービスを含む、Microsoft
-  Fabricワークスペースの準備
+## はじめに
 
-- Store, Products,
-  SaleEventとFreezerなどのコアエンティティタイプを定義することで、ビジネス中心のオントロジーの構築
+現代のデータプラットフォームには、**ビジネスを中心としたセマンティックレイヤー**が必要です。これは、ビジネスを独自の用語で記述し、多様なデータソース全体で一貫して機能する共有モデルです。**Microsoft Fabric IQ**の「**オントロジー（プレビュー）**」機能は、まさにこのレイヤーを提供するものです。オントロジーでは、**エンティティタイプ**（店舗、製品、出荷といったビジネス上の概念）、その**プロパティ**、エンティティ間の**関係**、およびビジネスルールを定義し、それらの定義をOneLake内の実際のデータ（レイクハウスのテーブル、イベントハウス（ストリーミング）のテーブル、Power BIのセマンティックモデルなど）に紐付けます。
+
+オントロジーを配置すると、ユーザーや AI エージェントはそれをグラフとして探索し、基盤となるテーブルや結合を知らなくても**自然言語**で質問できます。
+
+このラボは、Microsoft Learn のチュートリアル シリーズ[Ontology (preview) tutorial](https://learn.microsoft.com/fabric/iq/ontology/tutorial-0-introduction)に基づいています。
+
+## シナリオ
+
+**Lakeshore Retail** は、地域の配送センターから供給される店舗を通じて、一般商品、生鮮品、冷凍製品（アイスクリームなど）を販売する架空の多地域小売業者です。
+
+Lakeshore Retail のデータは、複数のシステムに分散しています。
+
+- 所在地（店舗および配送センター）、製品、サプライヤー、在庫状況、出荷、冷却ユニットに関する**レイクハウス テーブル**
+
+- 各店舗の冷却ユニットから取得される**ストリーミング テレメトリ**（温度、湿度、ドアの状態）を格納する eventhouse
+
+- 販売取引と販売メジャーを含む **Power BI セマンティック モデル**。
+
+オペレーション チームは、次のようなドメイン横断の質問に迅速に回答する必要があります。
+
+*West にある優先度の高い店舗のうち、冷凍製品の在庫が安全在庫を下回り、最近冷蔵温度の例外が発生し、店頭在庫率が目標を下回っている店舗はどれですか。各店舗について、次回の入荷と予定到着日を表示します。*
+
+これに今日回答するには、在庫、テレメトリ、場所、出荷データを手作業で結合する必要があります。このラボでは、あなたは Lakeshore Retail のデータ エンジニアです。これらすべてのソースをビジネス用語で接続する RetailSalesオントロジ という名前のオントロジーを構築し、説明とビジネス ルールで拡充し、グラフとして探索し、オントロジ エージェントを使用してシナリオの質問に自然言語で回答します。
+
+## 目的
+
+このラボを完了すると、次のことができるようになります。
+
+- lakehouse、eventhouse、セマンティック モデルをデータソースとして使用して Microsoft Fabricワークスペースを準備
+
+- **オントロジ (プレビュー)** アイテムを作成し、継承されたエンティティ タイプを含むエンティティ タイプを定義
+
+- OneLake テーブルの静的データ、eventhouse の時系列データ、Power BI セマンティック モデルにエンティティ タイプをバインド
+
+- 実際のビジネス プロセスを表すリレーションシップ タイプを作成（例：Store operates Refrigeration Unit）
+
+- エンティティ、プロパティ、関係のメタデータとビジネスルールを使用してオントロジーを拡充
+
+- キャンバスビュー、エンティティインスタンス、マテリアライズドグラフ、パスクエリを使用してオントロジーを探索および検証
+
+- **オントロジ エージェント**を使用して自然言語で質問
+
+## アーキテクチャ
+
+<table>
+<colgroup>
+<col style="width: 23%" />
+<col style="width: 76%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>コンポーネント</strong></th>
+<th><strong>ラボでの役割</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Fabric ワークスペース Fabric IQ オントロジ&lt;number&gt;</td>
+<td>ラボのすべての項目を含む</td>
+</tr>
+<tr class="even">
+<td>Lakehouse IQ_Lakehouse</td>
+<td>静的データ：場所、製品、サプライヤー、在庫位置、出荷、<br />
+冷蔵ユニット</td>
+</tr>
+<tr class="odd">
+<td>Eventhouse TelemetryDataEH（KQL データベース）</td>
+<td>ストリーミングデータ：RefrigerationTelemetry テーブル</td>
+</tr>
+<tr class="even">
+<td>セマンティック モデル SalesReport</td>
+<td>販売取引と指標（粗利益率、純売上高）</td>
+</tr>
+<tr class="odd">
+<td>オントロジ RetailSales<br />
+オントロジ</td>
+<td>データに紐付けられたビジネスエンティティタイプ、関係、メタデータ、ルール</td>
+</tr>
+<tr class="even">
+<td>グラフモデル</td>
+<td>探索およびパス問い合わせのための、オントロジーの<br />
+具現化されたグラフ</td>
+</tr>
+<tr class="odd">
+<td>オントロジ エージェント (プレビュー)</td>
+<td>オントロジーに関する自然言語の質問に回答するCopilot</td>
+</tr>
+</tbody>
+</table>
+
+## 対象オントロジー
+
+<table>
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 12%" />
+<col style="width: 70%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>エンティティタイプ</strong></th>
+<th><strong>継承元</strong></th>
+<th><strong>デー</strong> <strong>タソース</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Location</td>
+<td></td>
+<td>IQ_Lakehouse &gt; dimlocations</td>
+</tr>
+<tr class="even">
+<td>Store</td>
+<td>Location</td>
+<td>IQ_Lakehouse &gt; dimlocations</td>
+</tr>
+<tr class="odd">
+<td>Distribution Center</td>
+<td>Location</td>
+<td>IQ_Lakehouse &gt; dimlocations</td>
+</tr>
+<tr class="even">
+<td>Product</td>
+<td></td>
+<td>IQ_Lakehouse &gt; dimproducts</td>
+</tr>
+<tr class="odd">
+<td>Frozen Product</td>
+<td>Product</td>
+<td>IQ_Lakehouse &gt; dimproducts</td>
+</tr>
+<tr class="even">
+<td>Perishable Product</td>
+<td>Product</td>
+<td>IQ_Lakehouse &gt; dimproducts</td>
+</tr>
+<tr class="odd">
+<td>Inventory</td>
+<td></td>
+<td>IQ_Lakehouse &gt; fact_inventory_positions</td>
+</tr>
+<tr class="even">
+<td>Supplier</td>
+<td></td>
+<td>IQ_Lakehouse &gt; dimsuppliers</td>
+</tr>
+<tr class="odd">
+<td>Shipment</td>
+<td></td>
+<td>IQ_Lakehouse &gt; factshipments</td>
+</tr>
+<tr class="even">
+<td>Refrigeration Unit</td>
+<td></td>
+<td>IQ_Lakehouse &gt; dim_refrigeration_units</td>
+</tr>
+<tr class="odd">
+<td>Refrigeration Telemetry</td>
+<td></td>
+<td>TelemetryDataEH &gt; RefrigerationTelemetry</td>
+</tr>
+<tr class="even">
+<td>Sale</td>
+<td></td>
+<td>SalesReport semantic model &gt; Sales (オントロジ<br />
+エージェントによる作成)</td>
+</tr>
+</tbody>
+</table>
 
-- OneLakeテーブルから静的データ、Eventhouseから時系列データを取得し、  
-  オントロジーエンティティに格納
+## 前提条件
 
-- 実際のビジネスプロセスを表すために、エンティティ間に意味のある関係を構築（たとえば、StoreにはSaleEventがあり、StoreはFreezerを運用）。
-- エンティティインスタンス、関係グラフ、クエリビルダーフィルターによる、  
-  オントロジーの探索と検証
+- **Microsoft Fabric 対応容量上**のワークスペース。
 
-- オントロジーをFabric Data
-  Agentと統合することで、自然言語によるクエリの有効化（プレビュー版）
+- Fabric 管理者が、**Ontology (preview)** 項目、Fabric 項目、および Copilot / Azure OpenAI 機能（オントロジ エージェントに必要）のテナント設定を有効にしていること。
 
+- ラボ VM の **C:\LabFiles\Lab1**にあるラボファイル：静的データを含む 6 つの CSVファイル、**refrigeration_telemetry.csv**、および **SalesReport.pbix**
 
-# 演習1：環境設定
+**注：** Microsoft Fabric の オントロジ、オントロジ エージェントおよびグラフはプレビュー段階です。画面やラベルは若干変更される場合があります。AI が生成した回答は不正確な場合があるため、重要な回答は必ずソースデータと照合します。
 
-## タスク 1: Fabric ワークスペースの構築
+# 演習 1: 環境を設定
 
-> このタスクでは、Fabricワークスペースを構築します。このワークスペースには、Lakehouseチュートリアルに必要なすべてのアイテムが含まれています。具体的には、Lakehouse本体、データフロー、データファクトリパイプライン、ノートブック、Power
-> BI  
-> データセットとレポートです。
+この演習では、オントロジー用の 3 つのデータ ソースを準備します。静的データを含むレイクハウス、ストリーミング データを含むイベントハウス、売上データを含む Power BIセマンティック モデルです。
 
-1. ブラウザを開き、アドレスバーに移動して、次のURLを入力または貼り付けます: +++https://app.fabric.microsoft.com/+++。 次に**Enter**キーを押して、資格情報を使用してサインイン
+## タスク 1: Fabric ワークスペースを作成
 
-    | Credential | Value |
-    |------------|-------|
-    | Username | +++@lab.CloudPortalCredential(User1).Username+++ |
-    | Password | +++@lab.CloudPortalCredential(User1).Password+++ |
+1.  ブラウザーを開き、+++https://app.fabric.microsoft.com/+++ に移動して、資格情報でサインインします。
 
-    > 2\. Workspacesペインで、**+New workspace** タイルをクリック
-    >
-    > 3\. 右側に表示される**Create a
-    > workspace** ペインに、以下の詳細を入力し、**Apply** ボタンをクリック
+|            |                                                  |
+|------------|--------------------------------------------------|
+| ユーザー名 | +++@lab.CloudPortalCredential(User1).Username+++ |
+| Password   | +++@lab.CloudPortalCredential(User1).Password+++ |
 
-    | Setting | Value |
-    |----------|----------|
-    | Name | +++Fabric IQ Ontology@lab.LabInstance.Id+++|
-    | Advanced | Under **License mode**, select **Fabric capacity** |
-    | Default storage format | **Small dataset storage format** |
+2.  Fabric ホーム ページで、**+ New workspace**を選択します。
 
+    ![](./media/image1.png)
 
-## タスク2：レイクハウスの構築
+3.  **Create a workspace**ペインで、次の詳細を入力します。
 
-1. ナビゲーションバーの**+New item** ボタンをクリックして、新しいレイクハウスを構築
+    - **Name**: +++Fabric IQ Ontology@lab.LabInstance.Id+++**（名前は一意である必要があります）**
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image1.png)
+    - **Advanced**を展開します。
 
-1. 絞り込んで+++Lakehouse+++ タイルを選択
+    ![](./media/image2.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image2.png)
+4.  **License mode**で **Fabric** を選択し、**Apply**を選択します。
 
-1. **New lakehouse** ダイアログボックスで、**Name** フィールドに+++IQ_Lakehouse+++と入力し、レイクハウススキーマの選択を解除します。**Create**ボタンをクリックして、新しいレイクハウスを開く
+    ![](./media/image3.png)
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image3.png)
-      
-    ![A screenshot of a computer AI-generated content may be incorrect.](./media/image4.png)
+5.  新しいワークスペースが開きます。
 
-1. **Successfully created SQL endpoint**という通知が表示
+    ![](./media/image4.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image5.png)
+## タスク 2：レイクハウスを作成
 
-## タスク3：サンプルデータの取り込み
+1.  ワークスペースで、**+ New item**を選択します。
 
-1. **IQ_Lakehouse**ページで、**Get data in your lakehouse** セクションに移動し、下の画像に示すように**Upload files**をクリック
+    ![](./media/image5.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image6.png)
+2.  ［Lakehouse］でフィルターし、選択します。
 
-1. Upload filesタブで、Filesの下にあるフォルダーをクリック
+    ![](./media/image6.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image7.png)
+3.  **New Lakehouse**ダイアログで、**Name**ボックスに +++IQ_Lakehouse+++ と入力し、［**Lakehouse スキーマ**］チェックボックスをオフにして、［**Create**］を選択します。
 
-1. VM 上の **C:\LabFiles\LabFiles** に移動し、**DimProducts.csv、DimStore.csv、FactSale.csv、Freezer.csv** ファイルを選択して、**Open** ボタンをクリック
+    ![](./media/image7.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image8.png)
+    **注：** Microsoft Learn のチュートリアルでは **［Lakehouse スキーマ］** が選択されたままになっており、その場合、テーブルは dbo スキーマに作成されます。このラボの残りの手順は、どちらの場合でも機能します。
 
-1. 次に、**Upload** ボタンをクリックし、ダイアログの**Upload files** ダイアログの「×」 アイコンを選択して閉じる
+4.  レイクハウスが開きます。**Successfully created SQL analytics endpoint**という通知が表示されるまで待ちます。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image9.png)
+    ![](./media/image8.png)
 
-    ![A screenshot of a upload box AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image10.png)
+    ![](./media/image9.png)
 
-1. **Files**をクリックして「更新」を選択すると、ファイルが表示
+## タスク 3：静的データをレイクハウスのテーブルに読み込む
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image11.png)
+1.  **IQ_Lakehouse** ページの**Get data in your lakehouse**で、**Upload files**を選択します。
 
-1. **Lakehouse** ページで、Explorerラー ペインの下にある**Files**を選択します。次に、マウスカーソルを **DimProducts.csv** ファイルの上に移動します。DimProducts.csv の横にある横三点リーダー (…) をクリックします。**Load Table**をクリックしてから、**New table**を選択
+    ![](./media/image10.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image12.png)
+2.  **Upload files**ペインで、フォルダー アイコンを選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image13.png)
+    ![](./media/image11.png)
 
-1. **Load file to new table** ダイアログボックスで、**Load** ボタンをクリック
+3.  **C:\LabFiles\Lab1** に移動し、6 つの CSV ファイル **dim_refrigeration_units、dimlocations、dimproducts、dimsuppliers、fact_inventory_positions、factshipments** を選択して、［**Open**］を選択します。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image14.png)
+    ![](./media/image12.png)
 
-1. **DimProducts**テーブルの作成に成功
+    **重要：refrigeration_telemetry.csv** または **SalesReport.pbix** をアップロードしないでください。この演習の後半で、これらを eventhouse と workspace に読み込みます。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image15.png)
+4.  **Upload** を選択します。
 
-1. データをプレビューするには、**DimProducts** テーブルを選択
+    ![](./media/image13.png)
 
-    注: データをプレビューするには、\[更新\] ボタンを複数回選択する必要がある場合がある
+5.  6 つすべてのファイルがアップロードされたことを確認し、X を選択して Upload filesペインを閉じます。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image16.png)
+    ![](./media/image14.png)
 
-1. 手順7～9を繰り返して、残りのファイルをテーブルにプッシュ
+6.  **Explorer** で **Files** を選択し、6 つのファイルが一覧表示されていることを確認します。必要に応じて **Refresh** を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image17.png)
+    ![](./media/image15.png)
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image18.png)
+7.  **dim_refrigeration_units.csv** にカーソルを合わせ、... を選択してから、**Load to Tables \> New table** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image19.png)
+    ![](./media/image16.png)
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image20.png)
+    ![](./media/image17.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image21.png)
+8.  **Load file to new table** ダイアログで、既定のテーブル名と設定をそのまま使用し、**Load** を選択します。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](./media/image22.png)
+    ![](./media/image18.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image23.png)
+9.  **dim_refrigeration_units** テーブルが **Tables** の下に表示されることを確認します。
 
-1. 左側のナビゲーションバーから**Fabric IQ Ontology**を選択
+    ![](./media/image19.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image24.png)
+    **注：** テーブルを表示してデータをプレビューするには、**Refresh** を複数回選択する必要がある場合があります。
 
+10. 残りの 5 つのファイルそれぞれについて、手順 7～9 を繰り返します。たとえば、**dimlocations.csv** では、**... \> Load to Tables \> New table** を選択してから、Load を選択します。
 
-## タスク4：Eventhouseの準備
+    ![](./media/image20.png)
 
-以下の手順に従って、デバイスのストリーミングデータファイルをEventhouseのKQLデータベースにアップロードします。
+    ![](./media/image21.png)
 
-1. **Fabric IQ Ontology**のホームページで、**+New item** を選択し、**Eventhouse**を選択
+11. 完了すると、lakehouse には 6 つのテーブルが含まれます：dim_refrigeration_units、dimlocations、dimproducts、dimsuppliers、fact_inventory_positions、factshipments。既定のテーブル名は、小文字にしたファイル名です。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image25.png)
+    ![](./media/image22.png)
 
-1. Eventhouse に +++TelemetryDataEH+++ という名前を付けて、**Create** ボタンをクリック
+12. 左側のナビゲーション バーで、ワークスペース **Fabric IQ Ontology\<number\>** を選択します。
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image26.png)
+    ![](./media/image23.png)
 
-1. Eventhouseは準備が整い次第開く
+## タスク 4：ストリーミング データをイベントハウスに読み込む
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image27.png)
+1.  ワークスペースで、**+ New item**を選択し、次に「**Eventhouse**」を選択します。
 
-1. KQLデータベースの名前を選択して開く
+    ![](./media/image24.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image28.png)
+2.  **Eventhouse name**として +++TelemetryDataEH+++ と入力し、「Create」を選択します。
 
-1. **KQLデータベース**の下部リボンで、**Get data**をクリックし、**Local file**を選択して、ローカルシステムからデータベースにファイルをアップロード
+    ![](./media/image25.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image29.png)
+3.  準備が完了すると、イベントハウスが開きます。同じ名前の KQL データベースが自動的に作成されます。
 
-1. データを新しいテーブルに取り込むためのターゲットオプションを選択し、+ New tableをクリックして、テーブル名として +++FreezerTelemetry+++ と入力
+    ![](./media/image26.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image30.png)
-  
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image31.png)
+4.  **KQL databases**で **TelemetryDataEH** を選択して、データベースを開きます。
 
-1. アップロード先のテーブルを選択し、ファイルをドラッグアンドドロップするか、*Browse for files*をクリックしてデータをアップロード
+    ![](./media/image27.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image32.png)
+    ![](./media/image28.png)
 
-1. VM 上の **C:\LabFiles\Lab1** に移動し、**FreezerTelemetry.csv** ファイルを選択して、**Open** ボタンをクリック
+5.  リボンで、**Get data \> Local file**を選択します。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image33.png)
+    ![](./media/image29.png)
 
-1. **Next**ボタンをクリック
+6.  **Select or create a destination table**で、**+ New table**を選択します。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image34.png)
+    ![](./media/image30.png)
 
-1. 次に、**Finish** ボタンをクリック
+7.  テーブル名として +++RefrigerationTelemetry+++ と入力し、チェック マークを選択してから、「**Browse for files**」を選択します。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image35.png)
+    ![](./media/image31.png)
 
-1. データ取り込みが完了された上、**Close**をクリック
+    ![](./media/image32.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image36.png)
+8.  **C:\LabFiles\Lab1** に移動し、**refrigeration_telemetry.csv** を選択して、「Open」を選択します。
 
-1. 処理が完了すると、KQLデータベースに**FreezerTelemetry**テーブルが表示
+    ![](./media/image33.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image37.png)
+9.  「**Next**」を選択します。
 
-1. 左側のナビゲーションペインで**Fabric IQ Ontology**を選択
+    ![](./media/image34.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image38.png)
+10. 「**Inspect the data**」ページで、列（**TelemetryId、UnitId、Timestamp、TemperatureC** など）を確認し、「**Finish**」を選択します。
 
+    ![](./media/image35.png)
 
-# 演習2： OneLakeからオントロジーを構築
+11. 取り込みに「**1 blobs: 1 succeeded, 0 failed**」と表示されるまで待ち、「**Close**」を選択します。
 
-## タスク 1: オントロジー (プレビュー) アイテムの作成
+    ![](./media/image36.png)
 
-1. Fabricワークスペースで、**+ New item**を選択します。**Ontology (preview)**アイテムを検索して選択
-   
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image39.png)
+12. KQL データベースに **RefrigerationTelemetry** テーブルが表示されていることを確認します。
 
-1. オントロジーの**Name**フィールド に+++RetailSalesOntology+++と入力し、**Create**を選択  
+    ![](./media/image37.png)
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image40.png)
+13. 左側のナビゲーション バーで、ワークスペースを選択します。
 
-    ヒント**：オントロジー名には、数字、文字、アンダースコアを含めることができます。スペースやハイフンは使用しないでください。
+    ![](./media/image38.png)
 
-1. オントロジーは準備が整い次第開く
+## タスク 5: セマンティック モデルをアップロード
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image41.png)
+1.  ワークスペースで、「インポート」\>「レポート、ページ分割されたレポート、またはブック」\>「このコンピューターから」を選択します。
 
-    次に、Lakehouseテーブルのデータに基づいて、エンティティタイプ、データバインディングとリレーションシップを作成します。
+    ![](./media/image39.png)
 
+2.  **C:\LabFiles\Lab1** に移動し、SalesReport.pbix を選択して、「**Open**」を選択します。
 
-## タスク2：エンティティ型とデータバインディングを作成
+    ![](./media/image40.png)
 
-まず、エンティティ型を作成します。エンティティ型は、ビジネスにおけるオブジェクトの種類を表します。このステップでは、*Store*, *Products*,と*SaleEvent*の3つのエンティティ型を作成します。エンティティタイプを作成したら、**IQ_Lakehouse**
-レイクハウステーブルのソースデータ列をバインドして、それらのプロパティを作成します。
+3.  **SalesReport** レポートと、同じ名前の **SalesReport** セマンティック モデルがワークスペースに表示されていることを確認します。
 
-### 最初のエンティティ型（Store）の追加
+    ![](./media/image41.png)
 
-1. 上部のリボンまたは構成キャンバスの中央から、**Add entity type**を選択
+# 演習 2: オントロジーを構築
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image42.png)
+この演習では、オントロジー項目とその**エンティティ タイプ**を作成します。エンティティ タイプは、ビジネス オブジェクトのタイプを表します。データ ソース内の列にバインドして、そのプロパティを作成します。また、**継承**も使用します。子エンティティ タイプ（たとえば、*Store*）は、親エンティティ タイプ（*Location*）のすべてのプロパティを継承します。
 
-1. エンティティ型名に+++ **Store** +++と入力し、**Add Entity Type**を選択
+## タスク 1: オントロジー項目を作成
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image43.png)
+1.  ワークスペースで、**+ New item** を選択します。**オントロジ (プレビュー)** を検索して選択します。
 
-1. *Store* エンティティ型が構成キャンバスに追加され、**Entity type configuration** ペインが表示
+    ![](./media/image42.png)
 
-     ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image44.png)
+2.  **New** **Ontology** ダイアログで、**Name** に +++RetailSalesOntology+++ と入力し、Location はワークスペースのままにして、**Create** を選択します。
 
-1. 設定キャンバスで、エンティティ名の横にある「...」を選択し、**Bind data**を選択
+    ![](./media/image43.png)
 
-      ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image45.png)
+    **ヒント:** オントロジー名は文字で始める必要があり、文字、数字、アンダースコアのみを含めることができます。スペースやダッシュは使用しないでください。
 
-1. **Add data binding \> Lakehouse table**を選択
+    **重要:** Fabric でオントロジー項目を作成できない場合は、必要なテナント設定が有効になっていることを管理者に確認してもらってください。
 
-      ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image46.png)
+3.  オントロジーが構成キャンバス上に開きます。
 
-1. 次に、データソースを選択します。IQ_Lakehouse レイクハウスを選択し、「**Next**」をクリック
+    ![](./media/image44.png)
 
-      ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image47.png)
+## タスク 2: Location エンティティ タイプを作成
 
-1. **dimstore** テーブルを選択し、**Select**をクリック
+1.  リボンで、**+ Add entity type** を選択します。
 
-      ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image48.png)
+    ![](./media/image45.png)
 
-1. ソーステーブルのフィールドがデータバインディング構成に反映されます。構成ページの以下のセクションを確認：
+2.  **Entity type name** に +++Location+++ と入力し、**Add Entity Type** を選択します。
 
-    - **エンティティ型キー**：取り込まれたデータの各レコードを一意に識別するために使用できるフィールド（または複数のフィールド）を指定
-    - **バインディングの選択**：バインディングのデータを保持するソーステーブルを  
-    識別
+    ![](./media/image46.png)
 
-    - **エンティティ型のキーマッピング**：ソースデータテーブル内で、エンティティ型キープロパティに対応する列を指定します。ソースデータから文字列型と整数型の列をエンティティ型キーとして選択できま。選択した列を組み合わせることで、レコードを一意に識別可能
-    - **プロパティ**：ソースデータから、*Store* エンティティ型のプロパティとして表現される列を一覧表示します。**Source
-    column** 側には*dimstore* テーブルの列が自動的に入力され、**Property name** 側にはオントロジー内の*Store* エンティティ型における対応するプロパティ名が一覧表示されます。このチュートリアルでは、既定のプロパティ名をそのまま使用
-    
-      ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image49.png)
+3.  **Location** エンティティ タイプがキャンバスと **Explorer** に追加されます。
 
+    ![](./media/image47.png)
 
-1. 設定画面上部の**Define entity type key** を選択
+4.  キャンバスで、**Location** の横にある ... を選択し、次に **Bind data** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image50.png)
+    ![](./media/image48.png)
 
-1. プロパティリストから**StoreId**を選択し、**Save**を選択
+5.  **Add a data source** で、**Add** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image51.png)
+    ![](./media/image49.png)
 
-1. データバインディングを保存
+6.  **OneLake カタログ**で **IQ_Lakehouse** を展開し、**dimlocations** テーブルを選択してから、**Select table** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image52.png)
+    ![](./media/image50.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image53.png)
+7.  ソースを確認します。**dimlocations** は **Primary source** として設定されています。
 
-1. エンティティ型が正常に更新されたことを確認したら、**Cancel** を選択して設定オプションを閉じる
+    ![](./media/image51.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image54.png)
+8.  **Entity type properties**を選択します。
 
-1. エンティティ型の詳細情報の**Configure** ページが表示されます。このページには、エンティティ型のプロパティやデータバインディングなど、重要な情報が表示されます。設定済みのデータバインディングを確認
+    ![](./media/image52.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image55.png)
+9.  **dimlocations** テーブルの列が、提案されたプロパティ（LocationId、LocationType、Name、Region、City など）として入力されます。変更せずに、**Create** を選択します。
 
-1. **Home**を選択し、設定キャンバスに戻り、新しいエンティティ型を追加
+    ![](./media/image53.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image56.png)
+10. **Entity type updated successfully** と表示されたら、**Cancel** を選択してバインド ページを閉じます。
 
+    ![](./media/image54.png)
 
-### その他のエンティティ型（Products, SaleEvent）の追加
+11. エンティティ タイプの **Configure** ページが開き、そのプロパティとデータ ソースが表示されます。
 
-1. **Store **エンティティ型を作成した時と同じ手順に従って、以下の表に記載されているエンティティ型を作成してください。各エンティティには、ソーステーブルのデフォルト列との静的データバインディングが設定
+    ![](./media/image55.png)
 
-    | Entity Type Name | Source Table in IQ_Lakehouse | Entity Type Key |
-    |------------------|------------------------------|-----------------|
-    | +++Products+++<br><br>**Note:** Use the plural form **Products** to avoid conflict with the GQL reserved word **PRODUCT**. | **dimproducts** | **ProductId** |
-    | +++SaleEvent+++ | **factsales** | **SaleId** |
+## タスク 3: ストアエンティティ タイプを作成（Location から継承）
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image57.png)
+1.  **Home**を選択して構成キャンバスに戻ります。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image58.png)
+    ![](./media/image56.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image59.png)
+2.  リボンで、**+ Add entity type**を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image60.png)
+    ![](./media/image57.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image61.png)
+3.  **Entity type name**として +++Store+++ と入力します。**Additional configuration**を展開し、**Choose entity to inherit from (optional)** を **Location** に設定してから、**Add Entity Type**を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image62.png)
+    ![](./media/image58.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image63.png)
+4.  **Store** エンティティ型がキャンバスに表示されます。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image64.png)
+    ![](./media/image59.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image65.png)
+5.  **Explorer**で **Store** を選択した状態で、**View Entity Type details**を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image66.png)
+    ![](./media/image60.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image67.png)
+6.  ［**Configure**］タブで、**Store**にすでにプロパティがあることを確認します。これらは **Location** から継承されていますが、**データ ソース**は［**Unbound**］です。
 
-1. **Home**を選択して設定キャンバスに戻り、**SaleEvent**エンティティ型を追加
+    ![](./media/image61.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image68.png)
+7.  **Manage property bindings \> Add binding and properties**を選択します。
 
-1. 完了すると、これらのエンティティ型が**Entity Types** ペインに一覧表示
+    ![](./media/image62.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image69.png)
+8.  **Add**を選択します。
 
+    ![](./media/image63.png)
 
-## タスク3：関係タイプを作成
+9.  **IQ_Lakehouse** を展開し、**dimlocations** を選択してから、**Select table**を選択します。
 
-> 次に、データ内の文脈的なつながりを表すために、エンティティ型間の関係型を作成します。
+    ![](./media/image64.png)
 
-# StoreからのSaleEvent
+10. **Entity type properties**を選択し、各プロパティにソース列があることを確認してから、**Create**を選択します。
 
-1. エクスプローラーから**SaleEvent**エンティティタイプを選択
+    ![](./media/image65.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image70.png)
+11. 「**Entity type updated successfully**」と表示されたら、「**Cancel**」を選択します。
 
-1. メニューリボンから**Add relationship** を選択
+    ![](./media/image66.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image71.png)
+    **注**: **Store** と **Distribution** **Center** はどちらも **dimlocations** テーブルを使用します。**LocationType** 列（STORE または DC）によって区別されます。演習4 のエンティティの説明でこれを文書化します。
 
-1. 以下の関係タイプの詳細を入力し、**Add relationship type**を選択
+## タスク 4: 残りのエンティティの種類を作成
 
-    - **Relationship type name**: +++from+++
-    - **Source entity type**: *SaleEvent*
-    - **Target entity type**: *Store*
+同じ手順で次のエンティティの種類を作成します。それぞれについて、記載されたテーブルをバインドし、すべてのソース列をプロパティとして保持します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image72.png)
+| **エンティティ タイプ名** | **継承元** | **データ ソース テーブル**                |
+|---------------------------|------------|-------------------------------------------|
+| Distribution Center       | Location   | IQ_Lakehouse \> dimlocations              |
+| Product                   |            | IQ_Lakehouse \> dimproducts               |
+| Frozen Product            | Product    | IQ_Lakehouse \> dimproducts               |
+| Perishable Product        | Product    | IQ_Lakehouse \> dimproducts               |
+| Inventory                 |            | IQ_Lakehouse \> fact_inventory_positions  |
+| Supplier                  |            | IQ_Lakehouse \> dimsuppliers              |
+| Shipment                  |            | IQ_Lakehouse \> factshipments             |
+| Refrigeration Unit        |            | IQ_Lakehouse \> dim_refrigeration_units   |
+| Refrigeration Telemetry   |            | TelemetryDataEH \> RefrigerationTelemetry |
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image73.png)
+次の手順では、最初のいくつかを例として示します。
 
+1.  **Distribution Center: Home \> + Add entity type**を選択します。+++Distribution Center+++ と入力し、**Additional configuration**を展開して、親として **Location** を選択し、**Add Entity Type**を選択します。
 
-1. 関係がセマンティックキャンバスに追加されました。それを選択して、関係の詳細設定を開きます。設定ページの各セクションを確認：
+    ![](./media/image67.png)
 
-    - **Origin entity type**:
-    発生元エンティティ（この場合は**SaleEvent**）の詳細を一覧表示
+    ![](./media/image68.png)
 
-    - **Relationship type：**類関係タイプの詳細を設定
-    - **Target entity type**:
-    対象エンティティ（この場合は**Store **）の詳細を一覧表示
+2.  **Distribution Center \> Bind data**の横にある ... を選択し、**Add**を選択して、**IQ_Lakehouse \> dimlocations** を選択し、**Select table**を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image74.png)
+    ![](./media/image69.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image75.png)
+    ![](./media/image70.png)
 
+    ![](./media/image71.png)
 
-1. 中央部分に、以下の詳細を入力してください。
+3.  **Entity type properties \> Create**を選択し、「**Entity type updated successfully**」と表示されたら、「**Cancel**」を選択します。「**Configure**」ページにバインドされたプロパティが表示されます。
 
-1. **Mapping table：**利用可能なデータソースを参照し、**factsales** テーブルを選択しします。このソースデータ内のテーブルには、*Store* と*SaleEvent* の両方のエンティティを識別する情報が含まれているため、ストアとセールイベントの エンティティを関連付けることができます。このテーブルの各行は、ID によってストアとセールイベントを参照
+    ![](./media/image72.png)
 
-1. **Matched SaleEvent**: 販売ID: SaleIdを選択します。この設定では、SaleEventエンティティで定義されたキープロパティと値が一致する、リレーションシップソースデータテーブルの列を指定します。この場合、リレーションシップデータソースとエンティティデータソースの両方がfactsalesテーブルを使用するため、同じ列（SaleId）を選択します。
+    ![](./media/image73.png)
 
-1. **Matched Store**: **StoreId**: **StoreId**を選択します。この設定では、リレーションシップソースデータテーブル（*factsales* \> StoreId）内の列のうち、*Store*エンティティ（*dimstore* \> StoreId）で定義されたキープロパティと値が一致する列を指定します。チュートリアルデータでは、両方のテーブルで列名は同じ（StoreId）です。
+    ![](./media/image74.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image76.png)
+4.  **Product: Home \> + Add entity type**を選択し、+++Product+++ と入力して、「**Add Entity Type」** を選択します。
 
-    重要：エンティティタイプのキープロパティに一致する、正しい一致列を選択してください。
+    ![](./media/image75.png)
 
-1. 保存関係タイプを確認してください。関係タイプが正常に更新されたことを確認したら、**Cancel** を選択して設定オプションを閉じます。
+    **注:** ここに記載されているとおり、**Product**（または複数形の *Products*）を使用します。GQLで予約語となっている **ORDER** などのエンティティの種類名は避けてください。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image77.png)  
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image78.png)  
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image79.png)
+5.  **... \> Bind data \> Add**の順に選択し、**IQ_Lakehouse \> dimproducts** を選択して**Select table**を選択し、次に**Entity type properties \> Create**の順に選択してから、**Cancel**を選択します。
 
-これで最初のリレーションシップが作成され、ソーステーブルのデータにバインドされました。次のセクションに進み、別のリレーションシップタイプを作成してください。
+    ![](./media/image76.png)
 
+    ![](./media/image77.png)
 
-### **SaleEventで販売されたProducts**
+    ![](./media/image78.png)
 
-1. **Home**を選択すると、新しいエンティティタイプを追加できる設定キャンバスに 戻る
+6.  **Frozen Product：Home \> + Add entity type**を選択し、+++Frozen Product+++と入力して、**Product** を親として設定し、「**Add Entity Type**」を選択します。同じ方法で **IQ_Lakehouse \> dimproducts** にバインドします。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image80.png)
-    
-1. 最初の関係タイプで使用した手順と同じ手順に従って、次の表に記載されている 詳細を持つ **SaleEvent** エンティティタイプから 2 番目の関係を作成
+    ![](./media/image79.png)
 
-    | Relationship Type Name | Origin Entity Type | Target Entity Type | Mapping Table | Matched SaleEvent: SaleId | Matched Products: ProductId |
-    |------------------------|-------------------|-------------------|---------------|--------------------------|----------------------------|
-    | `sold` | `SaleEvent` | `Products` | `factsales` | `SaleId` | `ProductId` |
+    ![](./media/image80.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image81.png)
+7.  上の表にあるテーブルを使用して、**Perishable Product**（親は **Product**）、**Inventory、Supplier、Shipment、Refrigeration Unit** も同じ方法で作成します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image82.png)
+8.  **Refrigeration Telemetry：Home \> + Add entity type**を選択し、**「+++** Refrigeration Telemetry **+++」** と入力して、「**Add Entity Type」** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image83.png)
+    ![](./media/image81.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image84.png)
+9.  **... \> Bind data \> Add**の順に選択します。**OneLake catalog**で **TelemetryDataEH** \> **TelemetryDataEH**（KQLデータベース）を展開し、**RefrigerationTelemetry** テーブルを選択して、「**Select table**」を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image85.png)
+    ![](./media/image82.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image86.png)
+    **注：** このエンティティ型では、データ ソースとして lakehouse テーブルではなく eventhouse テーブルを使用します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image87.png)
+10. 「**Entity type properties**」を選択し、プロパティ（**TelemetryId、UnitId、Timestamp、TemperatureC、HumidityPct、DoorOpen** など）を確認して、「**Create**」を選択し、次に「**Cancel**」を選択します。
 
+    ![](./media/image83.png)
 
-# 演習3：追加データでオントロジーを充実
+11. **チェックポイント：**「**Home**」を選択します。エクスプローラーには、Location、Store、Distribution Center、Product、Frozen Product、Perishable Product、Inventory、Supplier、Shipment、Refrigeration Unit、Refrigeration Telemetry の 11 個のエンティティ型が一覧表示されます。
 
-この演習では、新しい*Freezer*エンティティタイプを追加することで、オントロジーを拡張します。このエンティティタイプは、より多くのドメインコンテキストを追加し、リアルタイムの運用情報を反映する時系列データのプロパティを導入します。
+    ![](./media/image84.png)
 
-注記
+## タスク 5：オントロジ エージェント を使用して Sale エンティティ型を追加
 
-静的データと時系列データの両方において、データをバインドせずにプロパティを作成し、後でデータをバインドすることも、プロパティを作成してデータをバインドする手順を一度に行うことも可能です。この記事では、両方の方法について説明します。
+**Ontology agent**では、オントロジーを*構築する*こともできます。このタスクでは、これを使用して SalesReport セマンティック モデルにバインドされた **Sale** エンティティ型を作成します。
 
-最後に、店舗とその冷凍庫間のつながりを表す新しい関係タイプを作成します。
+1.  リボンで「**Ontology agent**」を選択します。エージェントが右側のペインで **Plan** モードで開きます。
 
-## タスク 1:エンティティ タイプ「Freezer」を作成し、プロパティを追加
+    ![](./media/image85.png)
 
-以下の手順に従って、*Freezer* エンティティタイプを作成し、プロパティを追加してください。プロパティはまだデータにバインドされていません。
+    **注: Plan** モードでは、エージェントはオントロジーをクエリして探索し、変更を提案できますが、何も変更しません。**Act** モードでは、変更を適用します。
 
-1. 上部のリボンから**Add entity type** を選択します。エンティティタイプの名前として+++Freezer+++と入力し、**Add entity type** を選択
+2.  「**Say something**」ボックスに次のプロンプトを入力し、「**Send**」を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image88.png)
-  
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image89.png)
+    +++Create a new entity type called Sale, bound to data in the Sales table from the SalesReport semantic model inside this workspace.+++
 
-1. **Explorer**でFreezerエンティティタイプを選択した状態で、上部のリボンから**View entity type details**を選択
+    ![](./media/image86.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image90.png)
+3.  エージェントが新しいエンティティ タイプのプランを作成します。「**Enrichment added**」の概要を確認します。
 
-1. エンティティタイプの詳細情報を表示する**Configure** ページが開きます。このページには、エンティティタイプのプロパティやデータバインディングなど、重要な情報が表示
+    ![](./media/image87.png)
 
-    **Manage property bindings** を展開し、**Add properties**を選択
+4.  トグルを **Act** に切り替え、+++Apply the entity type plan+++ と入力して、「**Send**」を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image91.png)
+    ![](./media/image88.png)
 
-1. 以下のプロパティを追加して、**Save**を選択
+5.  エージェントがオントロジーの変更を生成するまで待ちます。
 
-    | Name | Property Type |
-    |------|---------------|
-    | `FreezerId` | `String` |
-    | `Model` | `String` |
-    | `minSafeTempC` | `Double` |
-    | `StoreId` | `String` |
+    ![](./media/image89.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image92.png)
+6.  エージェントが **Sale** エンティティ タイプをキャンバスに追加し、結果を報告します。
 
-    注記：プロパティ名は、すべてのエンティティタイプにおいて一意である必要があります。
+    ![](./media/image90.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image93.png)
+    **注:** 他のドラフト定義との競合により、適用が部分的だったとエージェントが報告する場合があります。**Sale が存在していれば**、続行できます。
 
-1. どのデータソースにも紐付けられず、プロパティがConfigure ページに追加
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image94.png)
+7.  **Explorer** で **Sale** を選択し、「**View Entity Type details**」を選択します。
 
+    ![](./media/image91.png)
 
-## タスク2：静的データをプロパティにバインド
+8.  プロパティ（**Channel、CostAmount、NetSalesAmount、ProductId、SaleId** など）がセマンティックモデルの **Sales** テーブルにバインドされていることを確認します。
 
-次に、*Freezer*エンティティ型に作成したプロパティに静的データをバインドします。
+    ![](./media/image92.png)
 
-1. **Manage property bindings** を展開し、**Add binding and properties**を選択
+9.  **Metrics** まで下にスクロールし、**Gross Margin %** と **Net Sales** の 2 つのメトリックが、セマンティック モデルの DAX メジャーから追加されていることを確認します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image95.png)
+    ![](./media/image93.png)
 
-1. **Add data binding \> Lakehouse table**を選択
+# 演習 3: リレーションシップの種類を作成
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image96.png)
+リレーションシップの種類は、始点エンティティの種類を対象エンティティの種類に接続します。このラボでは、プロパティによってそれらをリンクします。**始点プロパティ**と**対象プロパティ**には同じ値が含まれている必要があります。
 
-1. データソースを選択
+## タスク 1: Store operates Refrigeration Unit を作成
 
-    - **IQ_Lakehouse**のレイクハウスを選択し、**Next**を選択
-    - **freezer** テーブルを選択して、**Selectをクリック**
+1.  キャンバスで、エンティティの種類の横にある ... を選択し、**Add relationship type** を選択します（またはリボンで **Add relationship** を選択します）。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image97.png)
+    ![](./media/image94.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image98.png)
+2.  次の詳細を入力し、**Create** を選択します。
 
+    - **Relationship type name: +++operates+++**
 
-1. ソーステーブルのフィールドがデータバインディング構成に反映されます。構成ページの以下のセクションを確認
+    - **Origin entity type: Store**
 
-    - **Entity type
-    key：**取り込まれたデータの各レコードを一意に識別するために使用できるフィールド（または複数のフィールド）を特定
+    - **Target entity type: Refrigeration Unit**
 
-    - **Binding
-    selection：**バインディングのデータを保持するソーステーブルを特定
+    ![](./media/image95.png)
 
-    - **Entity type key mapping**: ソースデータテーブル内で、エンティティタイプキープロパティに対応する列を指定します。ソースデータから文字列型と整数型の列をエンティティタイプキーとして選択できます。選択した列を組み合わせることで、レコードを一意に識別可能
+3.  **Store** と **Refrigeration Unit** の間に、キャンバス上でリレーションシップが表示されます。
 
-    - **Properties**: ソースデータの列と、それに対応する**Freezer**エンティティタイプのプロパティを一覧表示します。**Source
-    column** 側にはFreezerテーブルの列が自動的に入力され、**Property name** 側にはオントロジー内のFreezerエンティティタイプの対応するプロパティ名が表示されます。このチュートリアルでは、既定のプロパティ名を使用
+    ![](./media/image96.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image99.png)
+4.  **operates** リレーションシップを選択して、その設定を開きます。
 
+    ![](./media/image97.png)
 
-1. 設定画面上部の**Define entity type key** を選択します。プロパティリストからFreezerIdを選択し、**Save**を選択
+5.  このページには 3 つのセクションがあります。**Origin entity type**（Store）、**Relationship**（operates）、**Target entity type**（Refrigeration Unit）です。**Use mapping table?** は **Off** のままにします。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image100.png)
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image101.png)
+    ![](./media/image98.png)
 
-1. データバインディングを**保存します**。エンティティタイプが正常に更新されたことを確認したら、**Cancel** を選択して設定オプションを閉じる
+6.  Origin entity type の下の **Property** で **LocationId** を選択します。Target entity type の下の **Property** で **StoreId** を選択します。**Save** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image102.png)
+    ![](./media/image99.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image103.png)
+    **注:** これらの設定により、**Store の LocationId** が Refrigeration Unit の **StoreId** と一致します。
 
+7.  **Successfully updated the relationship type** が表示されたら、**Cancel** を選択します。
 
-## タスク3：時系列データを追加のプロパティにバインド
+    ![](./media/image100.png)
 
-次に、新しいプロパティを作成し、それらに時系列データを単一のデータバインディング操作で紐付けることで、**Freezer**エンティティに時系列データを追加します。
+8.  **Store** の **Configure** ページの **Relationships** セクションに、新しいリレーションシップが表示されます。
 
-1. **Configure** ページで、**Manage property bindings** を展開し、**Add binding and properties**を 再度選択して、バインディング構成を再度開く
+    ![](./media/image101.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image104.png)
+## タスク 2: 残りのリレーションシップタイプを作成
 
-1. **Binding selection**で、**Add data binding**を展開し、**Eventhouse table or materialized view**を選択
+1.  **Home** を選択し、次に **Add relationship** を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image105.png)
+    ![](./media/image102.png)
 
-1. データソースを選択
+2.  **deliversTo** を作成します。起点は **Shipment**、対象は Store にして、**Create** を選択します。
 
-    1)  **TelemetryDataEH**イベントハウスを選択し、**Add**を選択
-         ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image106.png)
+    ![](./media/image103.png)
 
-    3)  **FreezerTelemetry** テーブルを選択して**追加**
-         ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image107.png)
+    ![](./media/image104.png)
 
-1. 設定に**Timeseries data** セクションが表示されます。**Timestamp column**でtimestampを選択
+3.  **deliversTo** リレーションシップを選択し、起点プロパティを ToStoreId に、対象プロパティを LocationId に設定して、**Save** を選択し、次に **Cancel** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image108.png)
+    ![](./media/image105.png)
 
-1. **Properties** セクションまでスクロールすると、**StoreId**にエラーが表示されます。これは、StoreIdが既に静的データバインディングにバインドされているためです。ゴミ箱アイコンを使用して、重複しているプロパティを削除
+4.  残りのリレーションシップタイプも同じ方法で作成します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image109.png)
+<table>
+<colgroup>
+<col style="width: 32%" />
+<col style="width: 32%" />
+<col style="width: 35%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>関係タイプ名</strong></th>
+<th><strong>起点エンティティタイプ（プロパティ）</strong></th>
+<th><strong>対象エンティティタイプ<br />
+（プロパティ）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>operates</td>
+<td>Store (LocationId)</td>
+<td>Refrigeration Unit (StoreId)</td>
+</tr>
+<tr class="even">
+<td>deliversTo</td>
+<td>Shipment (ToStoreId)</td>
+<td>Store (LocationId)</td>
+</tr>
+<tr class="odd">
+<td>occursAt</td>
+<td>Sale (StoreId)</td>
+<td>Store (LocationId)</td>
+</tr>
+<tr class="even">
+<td>stockedAt</td>
+<td>Inventory (StoreId)</td>
+<td>Store (LocationId)</td>
+</tr>
+<tr class="odd">
+<td>originatesAt</td>
+<td>Shipment (FromLocationId)</td>
+<td>Distribution Center (LocationId)</td>
+</tr>
+<tr class="even">
+<td>forProduct</td>
+<td>Sale (ProductId)</td>
+<td>Product (ProductId)</td>
+</tr>
+<tr class="odd">
+<td>stockedAt</td>
+<td>Product (ProductId)</td>
+<td>Inventory (ProductId)</td>
+</tr>
+<tr class="even">
+<td>suppliedBy</td>
+<td>Product (SupplierId)</td>
+<td>Supplier (SupplierId)</td>
+</tr>
+<tr class="odd">
+<td>contains</td>
+<td>Shipment (ProductId)</td>
+<td>Product (ProductId)</td>
+</tr>
+<tr class="even">
+<td>hasTelemetryReading</td>
+<td>Refrigeration Unit (UnitId)</td>
+<td>Refrigeration Telemetry (UnitId)</td>
+</tr>
+</tbody>
+</table>
 
-1. データバインディングを**保存します。**エンティティタイプが正常に更新されたことを確認したら、**Cancel** を選択して設定オプションを閉じます。
+5.  **チェックポイント：Home** を選択します。キャンバスに、エンティティタイプを接続するリレーションシップが表示されます。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image110.png)  
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image111.png)
+    ![](./media/image106.png)
 
-1. **Freezer** の**Configure** ページに戻ると、エンティティタイプのプロパティが増えていることに気づきます。新しいプロパティは *FreezerTelemetry* データソースに バインド
+    **重要：** 正しいプロパティを選択します。起点プロパティと 対象プロパティに異なる値が含まれている場合、リレーションシップは作成されますが、一致するものは見つかりません。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image112.png)
+# 演習 4：オントロジーを強化
 
-    これで、*Freezer* エンティティには2つのデータバインディングができました。1つは *freezer* レイクハウステーブルからの静的データ、もう1つは *FreezerTelemetry* eventhouseテーブルからのストリーミングデータです。
+メタデータとルールによって、AI エージェントがデータを正しく解釈するために必要なビジネスコンテキストが提供されます。この演習では、エンティティタイプ、プロパティ、リレーションシップタイプに説明を追加し、ビジネスルールを定義します。
 
+## タスク 1：エンティティタイプのメタデータを追加
 
-## タスク4：関係タイプを追加
+1.  Explorer で Store を選択し、次に View Entity Type details を選択します。
 
-最後に、店舗とその冷凍庫間のつながりを表す新しい関係タイプを作成します。
+    ![](./media/image107.png)
 
-**Create StoreはFreezerを運用**
+2.  **Entity metadata** までスクロールします。Description に次のテキストを入力し、**Update** を選択します。
 
-1. **Configure**ページで、Manage relationshipsを展開し、**Add new relationship**を選択
+    +++Filtered locations binding where LocationType = STORE; priorityDefinition=Tier 1 stores require same-day response.+++
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image113.png)
+    ![](./media/image108.png)
 
-1. 以下の関係タイプの詳細を入力し、**Add relationship type**を選択
+3.  説明を確認し、［**Home**］を選択します。
 
-    1. **Relationship type name**: *operates*
+    ![](./media/image109.png)
 
-    1. **Source entity type**: *Store*
+4.  次のエンティティ タイプにも同じ方法で説明を追加します（エンティティ タイプを選択し、［**View Entity Type details**］を選択し、［**Description**］を入力して、［**Update**］を選択します）。
 
-    1. **Target entity type**: *Freezer*
+| **エンティティタイプ** | **説明**                                                      |
+|------------------------|---------------------------------------------------------------|
+| Distribution Center    | +++Filtered locations binding where LocationType = DC.+++     |
+| Frozen Product         | +++Filtered items binding where StorageClass = FROZEN.+++     |
+| Perishable Product     | +++Filtered items binding where StorageClass = PERISHABLE.+++ |
 
-       ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image114.png)
+    ![](./media/image110.png)
 
-1. 関係が「**Relationships** 」セクションに追加されます。キャンバス上で**operates** 関係を選択して、関係の詳細設定を開きます。設定ページの各セクションを確認：
+    ![](./media/image111.png)
 
-    - **Origin entity type**:
-    発信元エンティティ（この場合は*Store* ）の詳細を一覧表示
+    ![](./media/image112.png)
 
-    - **Relationship type：**関係タイプの詳細を設定
-    - **Target entity type**:
-    対象エンティティ（この場合は*Freezer* ）の詳細を表示
+    ![](./media/image113.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image115.png)
+    ![](./media/image114.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image116.png)
+5.  ［**Inventory**］を開きます。［**Additional metadata**］で［+］を選択し、次のキーと値のペアを追加してから、［**Update**］を選択します。
 
+    - **On-Shelf Availability %**: +++On-shelf availability percentage is calculated by dividing the total ShelfAvailableUnits by the total ShelfCapacityUnits. If total ShelfCapacityUnits is zero, the result is blank to avoid division by zero.+++
 
-1. 中央部分に、以下の詳細を入力：
+    - **Low On-Shelf Availability**: +++On-Shelf Availability % less than 95+++
 
-    - **Mapping
-    table：freezer** テーブルを選択します。このソースデータ内のテーブルには、*Store* と*Freezer*の両方のエンティティを識別する情報が含まれているため、店舗と冷凍庫のエンティティを関連付けることができます。このテーブルの各行は、IDによって店舗と冷凍庫を参照
+    ![](./media/image115.png)
 
-    - **Matched Store**: **StoreId**:
-    **StoreId**を選択します。この設定では、リレーションシップソースデータテーブル*（freezer \> StoreId*）内の列のうち、Storeエンティティ*（dimstore \> StoreId）*で定義されたキープロパティと値が一致する列を指定します。チュートリアルデータでは、両方のテーブルで列名は同じ*（StoreId）*
+6.  ［**Sale**］を開きます。セマンティック モデルから追加された［**Description**］と［**Synonyms**］を確認します。変更は必要ありません。
 
-    - **Matched Freezer**: **FreezerId**: **FreezerId**
-    を選択します。この設定では、リレーションシップソースデータテーブル内で、*Freezer* エンティティで定義されたキープロパティと値が一致する列を指定します。この場合、リレーションシップデータソースとエンティティデータソースの両方が *freezer* テーブルを使用するため、同じ列 (FreezerId) を選択
+    ![](./media/image116.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image117.png)
+## タスク 2: プロパティ メタデータを追加
 
-    重要：エンティティタイプのキープロパティに一致する正しいソース列を選択してください。
+1.  ［**Explorer**］で、**Product** の横にある［...］を選択し、［**Bind data**］を選択します。
 
+    ![](./media/image117.png)
 
-1. 関係タイプを保存します。関係タイプが正常に更新されたことを確認したら、**Cancel** を選択して設定オプションを閉じる
+2.  ［**Entity type properties**］を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image118.png)  
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image119.png)
+    ![](./media/image118.png)
 
-1. エンティティの**Configure** ページが表示され、更新された関係が**Relationships** セクションに引き続き確認可能
+3.  **ProductId** 行で［**Metadata**］を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image120.png)
+    ![](./media/image119.png)
 
+4.  **Description** に「+++Enterprise product identifier; not a supplier SKU or UPC.+++」と入力し、**Update** を選択します。
 
-# 演習4：オントロジーを表示する
+    ![](./media/image120.png)
 
-この演習では、プレビュー機能を使用してオントロジーを探索します。エンティティ型をデータでインスタンス化するエンティティインスタンスを調べ、売上データとデバイスストリーミングデータにわたるグラフ状のコンテキストを探索します。
+5.  **Save** を選択し、「**Entity type updated successfully**」と表示されたら、**Cancel** を選択します。
 
-## タスク 1: インスタンス一覧と静的データを表示する
+    ![](./media/image121.png)
 
-前のチュートリアル手順でエンティティタイプにデータをした際、オントロジーはソースデータ行に関連付けられたエンティティのインスタンスを自動的に作成しました。このセクションでは、プレビュー機能を使用してこれらのエンティティインスタンスを表示します。
+    ![](./media/image122.png)
 
-1. オントロジーのHome設定キャンバスから始めます。**SaleEvent**エンティティタイプを選択し、上部のリボンから**View Entity Type details**を選択
+6.  **Refrigeration Telemetry** でも同じ操作を行います。**TemperatureC** 行で **Metadata** を選択し、「+++Temperature in Celsius+++」と入力して **Update** を選択し、その後 **Save** を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image121.png)
+    ![](./media/image123.png)
 
-1. **Instances** タブを開きます。収益や販売数量など、**factsales** レイクハウステーブルからデータが入力された 6 つのエンティティ インスタンスが表示されていることを確認
+    ![](./media/image124.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image122.png)
+    ![](./media/image125.png)
 
+7.  **Inventory** でも同じ操作を行います。**InventoryStatus** 行で **Metadata** を選択し、「+++0 is AT_RISK and 1 is HEALTHY.+++」と入力して **Update** を選択し、その後 **Save** を選択します。
 
-## タスク2：時系列データの表示
+    ![](./media/image126.png)
 
-1. ページ左上にある、エンティティタイプ名の横にあるセレクターを使用して、**Freezer**エンティティタイプに切り替える
+    ![](./media/image127.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image123.png)
+## タスク 3: 関係メタデータを追加
 
-1. **Overview** タブを開きます。デフォルトの時間の範囲である**Last 30 days** にはデータが含まれていないため、タブには空のグラフが表示
+1.  **Home**、**Store** の順に選択し、キャンバス上で 「operates」関係を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image124.png)
+    ![](./media/image128.png)
 
-1. 時間の範囲をデフォルトの「**Last 30 days** 」から、開始日時を **Fri Aug 01 2025**、**12:00 AM** 、終了日時を **Mon Aug 04 2025、12:00 AM** 、**Time granularity**  を **5 minutes** とするカスタム期間に変更
+    ![](./media/image129.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image125.png)
+2.  **Metadata** セクションで **Edit** を選択します。
 
-1. 選択した時間枠内で、複数の**Freezer**エンティティインスタンスから表示されるようになった時系列データを観察
+    ![](./media/image130.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image126.png)
+3.  **Description** に「+++Identifies the refrigeration equipment operating in a store.+++」と入力し、**Update** を選択します。
 
+    ![](./media/image131.png)
 
-## タスク3：オントロジーグラフを表示する
+4.  **Save** を選択し、「**Successfully updated the relationship type**」と表示されたら、**Cancel** を選択します。
 
-**Overview** タブには、ノードとエッジのグラフでオントロジーを視覚化するために使用する**Relationship graph**も含まれています。
+    ![](./media/image132.png)
 
-1. エンティティタイプセレクターを使用して、**SaleEvent**エンティティタイプに切り替えます。**Relationship graph**タイルで、**Expand**を選択
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image127.png)
+    ![](./media/image133.png)
 
-1. グラフビューが展開されます。SaleEventエンティティタイプから**Products**および**Store**への関係の詳細を確認
+5.  他の relationship types にも同じ方法で説明を追加します：
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image128.png)
+<table>
+<colgroup>
+<col style="width: 41%" />
+<col style="width: 58%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>関係</strong></th>
+<th><strong>説明</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>deliversTo（Shipment &gt; Store）</td>
+<td>出荷を受け取る店舗を識別します。</td>
+</tr>
+<tr class="even">
+<td>occursAt（Sale &gt; Store）</td>
+<td>販売が発生した場所を特定します。</td>
+</tr>
+<tr class="odd">
+<td>stockedAt（Inventory &gt; Store）</td>
+<td>単なる過去の販売ではなく、店舗の現行品揃えと<br />
+現在の在庫状況を表します。</td>
+</tr>
+<tr class="even">
+<td>originatesAt（Shipment &gt; Distribution Center）</td>
+<td>出荷元の配送センターを特定します。</td>
+</tr>
+<tr class="odd">
+<td>forProduct（Sale &gt; Product）</td>
+<td>販売された商品を特定します。</td>
+</tr>
+<tr class="even">
+<td>stockedAt（Product &gt; Inventory）</td>
+<td>その商品は店舗の現行品揃えの一部であり、そこで<br />
+現在の在庫状況を持っています。</td>
+</tr>
+<tr class="odd">
+<td>suppliedBy（Product &gt; Supplier）</td>
+<td>アイテムを担当するサプライヤーを特定します。</td>
+</tr>
+<tr class="even">
+<td>contains（Shipment &gt; Product）</td>
+<td>補充されるアイテムを特定します。</td>
+</tr>
+<tr class="odd">
+<td>hasTelemetryReading（Refrigeration Unit &gt; Refrigeration Telemetry）</td>
+<td>冷蔵ユニットのセンサーテレメトリ測定値を<br />
+特定します。</td>
+</tr>
+</tbody>
+</table>
 
-1. エンティティタイプセレクターを使用して、**Store **エンティティタイプに切り替えます。その**relationship graph**を展開（**Expand**）
+## タスク 4：ビジネスルールを追加
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image129.png)
+**Rulesは、** ビジネスにおいて何が真でなければならないか、真であってはならないか、または真であるべきかを自然言語で記述します。エンティティタイプと一致する単語はオントロジーにリンクされます。
 
-1. グラフ上で、**Store** と **Freezer** および **SaleEvent** の関係を確認してください。次に、クエリ ビルダー リボンで **Run query**を選択します。この操作により既定のクエリが実行され、エンティティ インスタンスとその接続のグラフが表示
+1.  ［**Home**］を選択し、エクスプローラーで［**Explorer**］を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image130.png)
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image131.png)  
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image132.png)
+    ![](./media/image134.png)
 
+2.  **+ Create rule**を選択します。
 
-## タスク4：グラフインスタンスのクエリ
+    ![](./media/image135.png)
 
-関係グラフビューでは、特定の条件を満たすエンティティインスタンスをオントロジーからクエリできます。クエリを作成するには、上部リボンの**Query builder** フィルターを使用します。
-  
-  ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image133.png)
+3.  **Rule name**として +++Cold-chain exception+++ と入力し、［**Create**］を選択します。
 
-まず、*パリ店で稼働しているすべての冷凍庫を表示する*というクエリを作成
+    ![](./media/image136.png)
 
-1. *Store*エンティティのリレーションシップグラフで、クエリビルダーリボンから**Add filter \> Store \> StoreId** を選択します。フィルターを**StoreId = S-PAR-01**に設定します。この値は、パリ店のストアIDです
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image134.png)
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image135.png)
+4.  ［**Rule definition**］に以下のテキストを入力します。［**Linked ontology concepts**］で［**Add concept**］を選択し、**Frozen Product** と **Refrigeration Unit** を追加します。［**Save**］を選択します。
 
-1. **Components** セクションで、*SaleEvent*のチェックを外し、チェックされているフィールドが**Nodes \> Store**、**Nodes \> Freezer**、**Edges \> operates**のみになるようにする
+    +++A frozen product has a cold-chain exception when the temperature of the refrigeration unit storing it remains above the product's maximum storage temperature for more than 20 minutes.+++
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image136.png)
+    ![](./media/image137.png)
 
-1. **Run query** を選択し、インスタンスグラフに*パリ*店に接続された2台の冷凍庫が表示されていることを確認
+5.  ［**Rule saved**］と表示されたら、［**Cancel**］を選択します。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image137.png)
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image138.png)
+    ![](./media/image138.png)
 
-1. クエリ結果をクリアするには、**Clear query** を選択  
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image139.png)
+6.  ［**New rule**］を選択し、+++Inventory at risk+++ と入力して、［**Create**］を選択します。
 
-    次のクエリを構築：*売上高が150を超える販売を行ったすべての店舗を表示*
+    ![](./media/image139.png)
 
-1. **Add a node** を選択し、**SaleEvent** のノードを追加
+    ![](./media/image140.png)
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image140.png)
+7.  定義「+++A store inventory position is at risk when projected on-hand inventory falls below safety stock before the next scheduled delivery+++」を入力し、**Store** と **Inventory** をリンクして、［**Save**］を選択し、その後［**Cancel**］を選択します。
 
-1. **Components** セクションで、 **Nodes \> Store** と**Edges \> from** の横にあるチェックボックスをオンにして、それらをグラフに追加
+    ![](./media/image141.png)
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image141.png)
+8.  「**New rule**」を選択し、+++Late replenishment+++と入力して、「**Create**」を選択します。
 
-1. クエリビルダーリボンから、**Add filter \> SaleEvent \> RevenueUSD**を選択します。フィルターを +++**RevenueUSD \> 150+++**に設定
+    ![](./media/image142.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image142.png)  
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image143.png)
+9.  定義+++A replenishment shipment is late when its estimated arrival is more than four hours after its scheduled arrival.+++を入力し、**Shipment**にリンクして、「**Save**」を選択し、その後「**Cancel**」を選択します。
 
-1. **Run query** を選択し、インスタンスグラフに、関連する販売イベントのフィルタ条件を満たす2つの店舗が表示されていることを確認します。グラフ内のノードを選択して、特定の販売イベントの詳細を取得可能
+    ![](./media/image143.png)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image144.png)  
+10. **Business rules**の一覧に3つのルールが表示されていることを確認します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image145.png)
+    ![](./media/image144.png)
 
-    このプロセスにより、業務上の問題（特定の店舗における冷凍庫の温度上昇など）とビジネス成果（売上）を結びつける経路を検証することができます。
+# 演習5：オントロジーを探索
 
+## タスク1：キャンバスビューとエンティティインスタンスを探索
 
-# 演習5：エージェントからオントロジーを取得
+1.  「**Home**」を選択し、「**Product**」を選択します。キャンバスの右上で「**Full ontology**」を選択すると、すべてのエンティティタイプと関係が表示されます。
 
-Ontology（プレビュー）は[Fabric data agent (preview)] (https://learn.microsoft.com/en-us/fabric/data-science/concept-data-agent) と統合され、自然言語で質問を行い、Ontologyの定義やバインディングに基づいた回答を得ることができます。
+    ![](./media/image145.png)
 
-## タスク 1: オントロジー (プレビュー) ソースを使用してデータ エージェントを作成
+2.  「**Lineage**」を選択すると、継承構造が表示されます。**Product**には、**Frozen Product**と**Perishable Product**という2つの派生タイプがあります。
 
-以下の手順に従って、オントロジー（プレビュー）アイテムに接続する新しいデータエージェントを作成
+    ![](./media/image146.png)
 
-1. 次に、左側のナビゲーションペインにある**Fabric IQ Ontology XX** をクリック
+3.  「**Relationship**」を選択すると、選択したエンティティタイプの関係のみが表示されます。
 
-   ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image146.png)
+    ![](./media/image147.png)
 
-1. **Fabric**のホームページで、**New item**を選択します。 Filter by item type 検索ボックスに+++data agent+++と入力し、Data agentを選択
+4.  **Product**を選択した状態で、「**View Entity Type details**」を選択します。
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image147.png)
+    ![](./media/image148.png)
 
-1. データエージェント名として+++RetailOntologyAgent+++と入力し、**Create**を選択
+5.  「**Instances**」タブを選択します。一覧には、**dimproducts**テーブルから取り込まれた製品レコードが表示されます。
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image148.png)
+    ![](./media/image149.png)
 
-1. **RetailOntologyAgent**ページで、**Add a data source**を選択
+## タスク 2: エンティティ タイプ キーを定義
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image149.png)
+**エンティティ タイプ キー**は、エンティティ タイプの各レコードを一意に識別します。グラフ内のすべてのエンティティ タイプにはキーが必要です。
 
-1. OneLakeカタログタブで、**RetailSalesOntology**オントロジーを選択し、**Add**を選択
+1.  **Location**を選択し、**View Entity Type details** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image150.png)
+    ![](./media/image150.png)
 
-    エージェントの準備が整うと、開きます。
+2.  **Entity type key** の横にある **Define entity type key** を選択します。
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image151.png)
+    ![](./media/image151.png)
 
+3.  **LocationId** を選択し、**Save** を選択します。
 
-## タスク2：エージェントへの指示を提供
+    ![](./media/image152.png)
 
-**注記**：この手順は、クエリにおける集計に影響を与える既知の問題に対応するために追加
+4.  **Entity type key** に **LocationId** と表示されていることを確認します。
 
-次に、エージェントにカスタム指示を追加
+    ![](./media/image153.png)
 
-1. メニューリボンから**Agent instructions** を選択  
-  
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image152.png)
+5.  他の各エンティティ タイプについても繰り返します。たとえば、**Store** の場合は **LocationId** を選択します。
 
-1. 入力ボックスの下部に+++ **Support group by in GQL**
-    +++を追加します。この指示により、オントロジーデータ全体にわたる集計精度が向上  
+    ![](./media/image154.png)
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image153.png)
+| **エンティティタイプ**                      | **キー**           |
+|---------------------------------------------|--------------------|
+| Location, Store, Distribution Center        | LocationId         |
+| Product, Frozen Product, Perishable Product | ProductId          |
+| Inventory                                   | 在庫ポジションID列 |
+| Supplier                                    | SupplierId         |
+| Shipment                                    | 出荷ID列           |
+| Refrigeration Unit                          | UnitId             |
 
-1. 指示は自動的に適用されます。必要に応じて、**Agent instructions** タブを閉じる
+- **注: Sale と Refrigeration Telemetry** はスキップしてください。このラボのグラフには含まれていません。
 
+## タスク 3: グラフを具体化
 
-## タスク3：自然言語によるエージェントにクエリを送信
+\[!I重要\] オントロジー全体の具体化が完了するまでに 2 時間以上かかる場合があります。これは一時的な問題です。処理時間が長くなるのを避けるには、必要なコンポーネントのみを具体化してください。
 
-次に、自然言語による質問を使って、オントロジーを探索します。
+1.  ホームを選択し、リボンで「グラフの管理」を選択します。
 
-1. 以下のテキストを入力し、下の画像に示されている**送信**アイコンをクリック
+    ![](./media/image155.png)
 
-    **+++For each store, show any freezers operated by that store that ever had a humidity lower than 46 percent.+++**
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image154.png)
-    
-      ![A screenshot of a chat AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image155.png)
+2.  「**Configure Graph**」ページで、「**Use the entire Ontology**」が「**Yes**」に設定されています。エンティティを確認します。
 
-1. 以下のテキストを入力し、下の画像に示されている送信アイコンをクリック
+    ![](./media/image156.png)
 
-    **+++What is the top product by revenue across all stores?+++**
-      ![A screenshot of a chat AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image156.png)
-    
-    ![A screenshot of a chat AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image157.png)
+3.  **Sale** と **Refrigeration_Telemetry** を除くすべてのエンティティ タイプが選択されていること（プレビューでは灰色で表示）を確認し、「**Continue**」を選択します。
 
-    応答では、単なるテーブルではなく、エンティティタイプ(*Store*, *Products*, *Freezer*）とその関係性が参照されていることに注意してください。
+    ![](./media/image157.png)
 
-     ![Screenshot of the result of a query.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image158.png)
+    ![](./media/image158.png)
 
-    ヒント**：サンプルクエリの実行中にデータがないというエラーが表示された場合は、エージェントの初期化に十分な時間を確保するため、数分待ってから再度クエリを実行してください。
-    
-    データエージェントをさらに詳しく調べるには、自分でいくつかのプロンプトを試してみてください。
+4.  「**Projection summary**」ページで、「**Materialize**」を選択します。
 
+    ![](./media/image159.png)
 
-## タスク4：リソースの削除
+5.  「**Creating graph model**」という通知が表示されます。グラフ モデルが作成されるまで待ちます。数分かかる場合があります。
 
-1. 左側のナビゲーションメニューからワークスペース**Fabric IQ OntologyXX**を選択します。ワークスペースアイテムビューが開
+    ![](./media/image160.png)
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image159.png)
+    ![](./media/image161.png)
 
-1. ワークスペース名の下にある「…」オプションを選択し、**Workspace settings**を選択
+    重要：オントロジー全体のマテリアライズには、**1時間以上**かかる場合があります。ラボを時間内に完了するには、次の手順で説明するように、3つのエンティティ タイプのみからグラフを構築してください。より小さいグラフは数分で作成され、このラボでの探索には十分です。
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image160.png)
+1.  「**Use the entire Ontology**」を「**No**」に設定します。「**Entities**」リストで、次の3つのエンティティ タイプのみを選択し、その他すべての選択を解除します：Store、Product、Shipment。プレビューでこの3つだけが青色で強調表示されていることを確認し、「**Continue**」を選択します。
 
-1. General タブの一番下まで移動し、**Remove this workspace**を選択
+    ![](./media/image162.png)
 
-   ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image161.png)
-  
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/fbrciqdtagntrio/refs/heads/main/Cloudslice-JP/Labguides/Usecase%2001/media/image162.png)
+    注：スクリーンショットには選択操作が表示されています。次のタスクでは **Shipment、Store、Product** 間のリレーションシップを使用するため、**Shipment** が選択されていることを確認してください。リレーションシップは、両方のエンティティ タイプが選択されている場合にのみ含まれます。
 
-    まとめ
-    
-    このユースケースでは、Microsoft Fabric IQ
-    Ontology（プレビュー版）を使用して、現実世界のビジネス概念とその関係性を表す、接続されたセマンティックデータモデルを作成する方法を示します。構造化されたレイクハウスデータとストリーミング診断データを組み合わせることで、このオントロジーは、企業データの統一された、ビジネスに適したビューを提供します。
-    
-    エンティティ定義、データバインディング、およびリレーションシップモデリングを通じて、ユーザーは冷凍庫の温度や湿度といった運用シグナルが、売上や収益などのビジネス成果にどのように関連しているかを分析できます。このユースケースでは、オントロジーがFabricデータエージェントを介したグラフ探索と自然言語クエリをどのように強化し、ユーザーが基となるテーブルやスキーマを理解する必要なく、より深い洞察を可能にするかも示されています。
-    
-    全体として、このユースケースは、Fabric IQ
-    Ontologyが運用データと分析を結びつけ、様々な分野におけるよりスマートな意思決定をどのように支援するかを示しています。
+    **ヒント：** 時間に余裕がある場合は **、「Use the entire Ontology」** を「**Yes**」のままにして、**Sale** と **Refrigeration_Telemetry**（灰色で表示）を除くすべてのエンティティ タイプをマテリアライズできます。1時間以上かかることが予想されます。
+
+## タスク 4：グラフを探索
+
+1.  リボンで「**Explore graph**」を選択します。このボタンは、グラフがマテリアライズされた後に使用できます。
+
+    ![](./media/image163.png)
+
+2.  グラフのクエリセットが開きます。右側で、パズルのピースのアイコンを選択して「**Components**」ペインを展開します。
+
+    ![](./media/image164.png)
+
+    ![](./media/image165.png)
+
+「**Components** 」ペインには、グラフで使用できるノードとエッジが一覧表示されます。
+
+    ![](./media/image166.png)
+
+3.  「**Nodes**」で「Store」、「Product」、「Shipment」を選択します。「**Edges**」で「Shipment_Store」と「Shipment_Product」を選択します。ノードとエッジがキャンバスに追加されます。
+
+    ![](./media/image167.png)
+
+4.  リボンで「**Path query**」を選択し、プロンプトが表示されたら「**Switch**」を確認します。Seattle ストアとサプライヤー Cascade Fresh Products の間で2ホップ以内のパスを見つけるため、次の詳細を入力してから「**Run**」を選択します。　
+
+    - **Start node**: **Store**
+
+    - **End node**: **Supplier**
+
+    - **Filter start node**: **City** = +++Seattle+++
+
+    - **Filter end node**: **SupplierName** = +++Cascade Fresh Products+++
+
+    - **Max hops**: **2**
+
+    ![](./media/image168.png)
+
+5.  クエリ キャンバスと［**Results**］ペインで結果を確認します。
+
+    ![](./media/image169.png)
+
+# 演習 6：オントロジ エージェントを使用して質問
+
+**オントロジ エージェント（プレビュー）** は、自然言語でオントロジーの構築と使用を支援する AI 搭載の Copilot です。オントロジー（メタデータやルールを含む）について推論し、バインドされたデータ ソースにクエリを実行して質問に回答します。
+
+## タスク 1：自然言語で質問する
+
+1.  ［**Home**］を選択し、リボンで［**Ontology agent**］を選択します。
+
+    ![](./media/image170.png)
+
+2.  エージェントが右側のペインで［**Plan**］モードで開きます。
+
+    ![](./media/image171.png)
+
+3.  +++Which frozen products are stocked at Tier 1 stores in the West?+++ と入力し、［**送信**］を選択します。
+
+    ![](./media/image172.png)
+
+4.  エージェントがしばらく推論した後、オントロジーから回答します。［**Reasoning**］を展開すると、どのように回答に到達したかを確認できます。
+
+    ![](./media/image173.png)
+
+    ![](./media/image174.png)
+
+5.  +++Which of those inventory positions are below safety stock?+++ と入力し、［Send］を選択します。
+
+    ![](./media/image175.png)
+
+6.  手持ち数量、安全在庫、欠品数とともに在庫ポジションが一覧表示される回答を確認します。
+
+    ![](./media/image176.png)
+
+7.  （任意）以下の質問でオントロジーをさらに詳しく調べるか、自分で質問できます：
+
+    - +++Which affected stores had a qualifying refrigeration-temperature exception?+++
+
+    - +++What inbound shipments are expected for the affected products and stores?+++
+
+    - +++What is the on-shelf availability of frozen products for each store?+++
+
+    - +++Which of these stores have low on-shelf availability?+++
+
+    - +++Which of these stores have declining gross margin?+++
+
+## タスク 2：シナリオの質問に回答する
+
+1.  Lakeshore Retail シナリオの主な質問を入力し、「Send」を選択します：
+
+    +++Which high-priority stores in the West have frozen products below safety stock, a recent refrigeration-temperature exception, and on-shelf availability below target? For each store, show the next inbound shipment and its expected arrival.+++
+
+    ![](./media/image177.png)
+
+2.  回答を確認します。エージェントはオントロジーを通じて、在庫、冷蔵テレメトリ、店舗、出荷のデータを組み合わせ、ビジネスルールとメタデータ（たとえば、店頭在庫率の目標）を適用し、条件を満たす店舗と次回の入荷予定の出荷を一覧表示します。
+
+    ![](./media/image178.png)
+
+    ![](./media/image179.png)
+
+    **注:** *recent* や *target* などの用語をエージェントがどのように解釈するかによって、実行”ごとに回答が異なる場合があります。エージェントは回答内で前提を示します。重要な回答は、ソースデータと照合してください。
+
+# 演習 7: リソースをクリーンアップ
+
+1.  左側のナビゲーション バーで、ワークスペース **Fabric IQ Ontology\<number\>**,を選択し、［**Workspace settings**］を選択します。
+
+    ![](./media/image180.png)
+
+2.  ［General］タブで［Delete workspace］までスクロールし、［Remove this workspace］を選択します。削除を確認します。
+
+    ![](./media/image181.png)
+
+3.  「Workspace deleted」という通知が表示されることを確認します。
+
+    ![](./media/image182.png)
+
+# 概要
+
+このラボでは、Microsoft Fabric IQ オントロジ (プレビュー) を使用して、Lakeshore Retail の業務をつなぐ、ビジネスに適したモデルを構築しました。静的データを含むレイクハウス、冷却設備のテレメトリを含むイベントハウス、販売データを含む Power BIセマンティック モデルを準備しました。エンティティ型と継承（Location \> Store と Distribution Center、Product \> Frozen and Perishable Product）を持つ RetailSalesオントロジ を作成し、それらを 3 つすべてのデータソースにバインドしました。また、オントロジ エージェント を使用して、セマンティック モデルから Sale エンティティ型を追加しました。リレーションシップ型でエンティティ型を接続し、エンティティ、プロパティ、リレーションシップのメタデータとビジネス ルールでモデルを拡充しました。さらに、キャンバス ビュー、インスタンス、マテリアライズドグラフ、パスクエリを通じてモデルを探索し、最後にオントロジエージェント を使用して、単一の join も記述せずに、ドメインをまたぐシナリオの質問に自然言語で回答しました。これは、オントロジーが運用データと分析データの橋渡しをし、人々と AI エージェントにビジネスへの共通理解をもたらす方法を示しています。
