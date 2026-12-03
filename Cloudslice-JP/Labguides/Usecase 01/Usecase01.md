@@ -6,7 +6,7 @@
 
 オントロジーを配置すると、ユーザーや AI エージェントはそれをグラフとして探索し、基盤となるテーブルや結合を知らなくても**自然言語**で質問できます。
 
-このラボは、Microsoft Learn のチュートリアル シリーズ[Ontology (preview) tutorial](https://learn.microsoft.com/fabric/iq/ontology/tutorial-0-introduction)に基づいています。
+
 
 ## シナリオ
 
